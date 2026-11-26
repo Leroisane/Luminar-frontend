@@ -16,6 +16,12 @@ export interface RegisterPayload {
   program_studi?: string;
 }
 
+export interface UpdateProfilePayload {
+  name: string;
+  phone?: string;
+  program_studi?: string;
+}
+
 export const loginApi = async (
   payload: LoginPayload,
 ): Promise<ApiResponse<LoginResponseData>> => {
@@ -46,8 +52,11 @@ export const refreshTokenApi = async (
 };
 
 export const logoutApi = async (): Promise<void> => {
+  const refreshToken = localStorage.getItem("refresh_token");
   try {
-    await axiosClient.post("/auth/logout");
+    await axiosClient.post("/auth/logout", {
+      refresh_token: refreshToken ?? "",
+    });
   } finally {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
@@ -60,7 +69,7 @@ export const getProfileApi = async (): Promise<ApiResponse<AuthUser>> => {
 };
 
 export const updateProfileApi = async (
-  payload: Partial<Pick<AuthUser, "name" | "phone">>,
+  payload: UpdateProfilePayload,
 ): Promise<ApiResponse<AuthUser>> => {
   const res = await axiosClient.put<ApiResponse<AuthUser>>("/profile", payload);
   return res.data;

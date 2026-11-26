@@ -1,11 +1,30 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import type { ApiResponse } from "../types/api";
 
-// Contoh VITE_API_BASE_URL: http://localhost:8080/api/v1 atau https://xxxx.ngrok-free.app/api/v1
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
+const rawEnvUrl = (
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  ""
+)
+  .trim()
+  .replace(/\/+$/, "");
 
-// Root URL tanpa /api/v1 (khusus endpoint sistem seperti /health dan /time-slots)
+// Otomatis pastikan berakhiran /api/v1 baik env diisi root domain Ngrok maupun sudah pakai /api/v1
+const resolvedBaseUrl = rawEnvUrl
+  ? rawEnvUrl.endsWith("/api/v1")
+    ? rawEnvUrl
+    : `${rawEnvUrl}/api/v1`
+  : "http://localhost:8080/api/v1";
+
+if (import.meta.env.PROD && !rawEnvUrl) {
+  console.warn(
+    "[Luminar] VITE_API_BASE_URL belum terpasang saat build production. Menggunakan fallback localhost.",
+  );
+}
+
+export const API_BASE_URL = resolvedBaseUrl;
+
+// Root URL tanpa /api/v1 (khusus endpoint sistem seperti /health)
 export const SERVER_ROOT_URL = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
 
 export const axiosClient = axios.create({
@@ -18,9 +37,8 @@ export const axiosClient = axios.create({
 
 // Sisipkan access_token di setiap request yang terproteksi
 axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  // Strip duplicate /api/v1 prefix if inadvertently provided in request path
-  if (config.url && config.url.startsWith("/api/v1/")) {
-    config.url = config.url.replace(/^\/api\/v1/, "");
+  if (config.url && config.url.startsWith("/api/v1")) {
+    config.url = config.url.replace(/^\/api\/v1(?=\/|$)/, "");
   }
 
   const token = localStorage.getItem("access_token");
@@ -84,9 +102,16 @@ axiosClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const res = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-          refresh_token: refreshToken,
-        });
+        const res = await axios.post(
+          `${API_BASE_URL}/auth/refresh`,
+          { refresh_token: refreshToken },
+          {
+            headers: {
+              "Content-Type": "application/json",
+              "ngrok-skip-browser-warning": "true",
+            },
+          },
+        );
         const newAccess =
           res.data?.data?.access_token || res.data?.access_token;
         const newRefresh =
@@ -127,7 +152,7 @@ export function getApiErrorMessage(err: unknown): string {
   const status = axiosErr?.response?.status;
   const data = axiosErr?.response?.data;
 
-  // Show field-level validation errors if present
+  // Tampilkan detail validasi per field jika tersedia
   if (data?.errors && Array.isArray(data.errors) && data.errors.length > 0) {
     const details = data.errors
       .map((e) => `${e.field}: ${e.message}`)
@@ -139,10 +164,14 @@ export function getApiErrorMessage(err: unknown): string {
   if (serverErr) return serverErr;
   if (status === 401) return "Email atau password salah.";
   if (status === 403) return "Akses ditolak (Forbidden).";
-  if (status === 404) return "Endpoint tidak ditemukan (404). Periksa konfigurasi API.";
+  if (status === 404)
+    return "Endpoint tidak ditemukan (404). Periksa konfigurasi API.";
   if (status === 429) return "Terlalu banyak permintaan. Tunggu sebentar.";
 
-  // Handle client-side errors thrown before/after request
+  if (axiosErr?.code === "ERR_NETWORK") {
+    return "Tidak dapat terhubung ke server backend (periksa CORS atau pastikan tunnel Ngrok aktif).";
+  }
+
   if (err instanceof Error && err.message && !axiosErr?.response) {
     return err.message;
   }
@@ -152,11 +181,10 @@ export function getApiErrorMessage(err: unknown): string {
 
 // Generic wrapper – mengembalikan { data, error } alih-alih throw
 export async function apiRequest<T>(
-  fn: () => Promise<{ data: ApiResponse<T> | T }>
+  fn: () => Promise<{ data: ApiResponse<T> | T }>,
 ): Promise<{ data: T | null; error: string | null }> {
   try {
     const res = await fn();
-    // Handle both wrapped { data: { data: T } } and unwrapped { data: T }
     const payload = (res as { data: ApiResponse<T> }).data;
     const result =
       payload && typeof payload === "object" && "data" in payload
