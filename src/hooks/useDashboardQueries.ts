@@ -19,11 +19,17 @@ import type {
 } from "../types/api";
 
 /** Ekstrak array dari response (handle both wrapped & paginated) */
-function extractArray<T>(res: { data?: T[] | Paginated<T> } | T[] | Paginated<T>): T[] {
+function extractArray<T>(
+  res: { data?: T[] | Paginated<T> } | T[] | Paginated<T>,
+): T[] {
   const payload = (res as { data?: unknown }).data ?? res;
   if (Array.isArray(payload)) return payload as T[];
-  if (payload && typeof payload === "object" && "items" in (payload as object)) {
-    return ((payload as Paginated<T>).items) ?? [];
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "items" in (payload as object)
+  ) {
+    return (payload as Paginated<T>).items ?? [];
   }
   return [];
 }
@@ -153,22 +159,24 @@ export function useMyBookingsList(status?: string) {
           ? (((raw as { items: unknown }).items as Booking[]) ?? [])
           : [];
 
-      return arr.map((b): BackendBookingItem => ({
-        id: b.id,
-        ticketId: b.booking_no ?? b.ticket_code ?? b.id,
-        rawStatus: b.status,
-        status: b.status,
-        lembagaName: b.lembaga_name ?? b.lembaga?.name ?? "-",
-        schedule: `${b.booking_date ?? b.date ?? "-"} ${b.start_time ?? ""}–${b.end_time ?? ""}`,
-        resources: b.room_name ?? b.room?.name ?? "-",
-        activity: b.agenda ?? b.purpose ?? "-",
-        agenda: b.agenda,
-        programKerja: b.program_kerja,
-        revisionNote: b.revision_note,
-        rejectionReason: b.rejection_reason,
-        documentUrl: b.document_url,
-        finalLetterUrl: b.final_letter_url,
-      }));
+      return arr.map(
+        (b): BackendBookingItem => ({
+          id: b.id,
+          ticketId: b.booking_no ?? b.ticket_code ?? b.id,
+          rawStatus: b.status,
+          status: b.status,
+          lembagaName: b.lembaga_name ?? b.lembaga?.name ?? "-",
+          schedule: `${b.booking_date ?? b.date ?? "-"} ${b.start_time ?? ""}–${b.end_time ?? ""}`,
+          resources: b.room_name ?? b.room?.name ?? "-",
+          activity: b.agenda ?? b.purpose ?? "-",
+          agenda: b.agenda,
+          programKerja: b.program_kerja,
+          revisionNote: b.revision_note,
+          rejectionReason: b.rejection_reason,
+          documentUrl: b.document_url,
+          finalLetterUrl: b.final_letter_url,
+        }),
+      );
     },
   });
 }
@@ -195,22 +203,31 @@ export function useFacilities(params?: Record<string, unknown>) {
     queryKey: ["facilities", params],
     queryFn: async () => {
       const res = await getRoomsApi(params);
-      const rooms = extractArray<Room>(res as unknown as Room[] | Paginated<Room>);
+      const rooms = extractArray<Room>(
+        res as unknown as Room[] | Paginated<Room>,
+      );
       return rooms.map((rm): Facility => {
         let cat: FacilityCategory = "Ruang Kuliah";
         const lower = rm.name.toLowerCase();
         if (lower.includes("lab")) cat = "Laboratorium";
-        else if (lower.includes("audio") || lower.includes("sound")) cat = "Audio System";
-        else if (lower.includes("kamera") || lower.includes("multimedia") || lower.includes("studio")) cat = "Peralatan Multimedia";
+        else if (lower.includes("audio") || lower.includes("sound"))
+          cat = "Audio System";
+        else if (
+          lower.includes("kamera") ||
+          lower.includes("multimedia") ||
+          lower.includes("studio")
+        )
+          cat = "Peralatan Multimedia";
 
         return {
           id: String(rm.id),
           name: rm.name,
-          image: "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=600&q=80",
+          image:
+            "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=600&q=80",
           location: `Gedung ${rm.building}`,
           specs: `Kapasitas ${rm.capacity} orang • ${rm.description || "Fasilitas FILKOM UB"}`,
           category: cat,
-          requirement: { label: "Peminjaman", value: "Minimal H-3" },
+          requirement: { label: "", value: "" },
         };
       });
     },
